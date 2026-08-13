@@ -24,7 +24,12 @@ User convention: projects live in `~/MEGA/Vibes/Project N/` (one git repo per pr
 ## Workflow
 
 ### 1. Build
-- Single self-contained `index.html`: inline CSS + JS, no build step (Cloudflare Pages framework preset = **None**).
+- **Split structure** (professional layout, no build step — Cloudflare Pages serves static files as-is, framework preset = **None**):
+  - `index.html` — markup + head (hub-readiness tags)
+  - `css/styles.css` — all styles
+  - `js/engine.js` — DOM-free engine, ends with `if (typeof module !== "undefined") module.exports = {...};` so Node can require it directly
+  - `js/app.js` — UI layer, starts with `"use strict";` and keeps the `if (typeof document === "undefined") return;` IIFE guard
+- Convert legacy single-file apps by extracting `<style>` and splitting the `<script>` at the `UI LAYER` section comment (engine before it, UI after) — do it with a script, never by hand.
 - Avoid AI-design clichés (dark+mono+terminal, macOS dots, emoji everywhere, feature-card grids). For a designed look load `claude-design` and commit to a surface archetype first. Deadpan/bureaucratic or nostalgic themes read as deliberately human.
 - Font choice matters for readability: distressed display fonts (e.g. Special Elite) are great for headings/stamps but muddy at body size — pair with a clean workhorse (e.g. Courier Prime) for body text.
 - Keep the engine DOM-free (pure functions) and guard the UI IIFE with `if (typeof document === "undefined") return;` so Node can test it.
@@ -37,22 +42,24 @@ User convention: projects live in `~/MEGA/Vibes/Project N/` (one git repo per pr
   - Repo visibility/homepage/topics are dashboard clicks for the user — remind them (public repo + homepage=live URL + topics)
 
 ### 2. Engine tests (Node, no DOM)
-Extract the script and make it require-able, then assert on outputs:
+`js/engine.js` carries its own module guard, so tests require it directly:
 
 ```js
-const fs = require("fs");
-const html = fs.readFileSync("index.html", "utf8");
-const m = html.match(/<script>([\s\S]*?)<\/script>/);
-fs.writeFileSync("engine.js", m[1] + "\nmodule.exports = { roast, verdictFor };");
-const { roast } = require("./engine.js");
+const { roast } = require("./js/engine.js"); /* or vibeFor, generateNPC, ... */
 ```
 
 Test: bad input scores low & triggers many findings; good input scores high with zero false-positive categories; typo input caught; tiny/empty input short-circuits; score clamps to 0–100.
 
 ### 3. UI tests (jsdom)
-`npm i jsdom`, then load with `runScripts: "dangerously"` and drive the DOM:
+`npm i jsdom`, inline the external scripts into the HTML (attribute-tolerant regex — script tags carry `defer`), then load with `runScripts: "dangerously"` and drive the DOM:
 
 ```js
+function inlineScripts(html) {
+  return html.replace(/<script src="([^"]+)"[^>]*><\/script>/g, function (_, src) {
+    return "<script>" + fs.readFileSync(path.join(__dirname, src), "utf8") + "</scr" + "ipt>";
+  });
+}
+const html = inlineScripts(fs.readFileSync("index.html", "utf8"));
 const { JSDOM } = require("jsdom");
 const dom = new JSDOM(html, {
   runScripts: "dangerously", url: "http://localhost/", pretendToBeVisual: true,
@@ -92,6 +99,8 @@ done
 Also verify the GitHub side with `git ls-remote git@github.com:<user>/<repo>.git` (anonymous API returns 404 for private repos).
 
 ## Pitfalls (all learned the hard way)
+- **Script tags carry attributes** (`defer`) in the split structure — the jsdom inline-loader regex must tolerate `[^>]*` or scripts silently never load and UI tests render nothing.
+- **`module.exports` in browser code** must be guarded with `if (typeof module !== "undefined")` or the shipped page throws ReferenceError.
 - **jsdom lacks `window.matchMedia`** → shim in `beforeParse` or the page script throws on load.
 - **jsdom `innerText` is undefined** → use `textContent`.
 - **`eval("(" + script + ")")` is a SyntaxError** for scripts with top-level `const` (parens can't wrap declarations) → use the require/extract pattern instead.
