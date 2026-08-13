@@ -28,6 +28,13 @@ User convention: projects live in `~/MEGA/Vibes/Project N/` (one git repo per pr
 - Avoid AI-design clichés (dark+mono+terminal, macOS dots, emoji everywhere, feature-card grids). For a designed look load `claude-design` and commit to a surface archetype first. Deadpan/bureaucratic or nostalgic themes read as deliberately human.
 - Font choice matters for readability: distressed display fonts (e.g. Special Elite) are great for headings/stamps but muddy at body size — pair with a clean workhorse (e.g. Courier Prime) for body text.
 - Keep the engine DOM-free (pure functions) and guard the UI IIFE with `if (typeof document === "undefined") return;` so Node can test it.
+- **Hub-readiness (do this in the same build pass, not later):**
+  - `<meta name="description">` — one-line pitch
+  - Favicon via data-URI SVG (emoji text works great: `<text y=".9em" font-size="90">🔮</text>`)
+  - OG tags: `og:title`, `og:description`, `og:type=website`, `og:url` → the live pages.dev URL (makes links render as cards in Discord/WhatsApp/Slack)
+  - `<meta name="theme-color">` matching the page chrome (can be updated dynamically via JS for reactive designs)
+  - `README.md` at repo root (tone: what it is, how it works, privacy/stack, how to run tests)
+  - Repo visibility/homepage/topics are dashboard clicks for the user — remind them (public repo + homepage=live URL + topics)
 
 ### 2. Engine tests (Node, no DOM)
 Extract the script and make it require-able, then assert on outputs:
